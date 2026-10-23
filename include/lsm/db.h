@@ -5,13 +5,10 @@
 #include <map>
 #include <vector>
 
+#include "lsm/format.h"
+
 class DB {
   public:
-    enum class RecordType {
-        VALUE,
-        TOMB
-    };
-
     struct KeyInfo {
         std::string key;
         bool is_deleted;

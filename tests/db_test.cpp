@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
-#include <lsm/db.h>
+
+#include "lsm/db.h"
 
 // Unit tests for the engine module.
 TEST(DBTest, OverwriteReturnsNewestValue) {
