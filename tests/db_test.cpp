@@ -1,11 +1,38 @@
 #include <gtest/gtest.h>
 
+#include <unistd.h>
+
+#include <filesystem>
+#include <string>
+
 #include "lsm/db.h"
 
+// DB now owns a Wal, which needs a real file path to open — so every test
+// needs a scratch directory. Same fixture shape as WalTest in wal_test.cpp:
+// SetUp builds a fresh temp dir per test, TearDown removes it, so tests
+// never see each other's WAL files.
+class DBTest : public ::testing::Test {
+  protected:
+    void SetUp() override {
+        dir_ = std::filesystem::temp_directory_path() /
+               ("db_test_" + std::to_string(::getpid()) + "_" +
+                ::testing::UnitTest::GetInstance()->current_test_info()->name());
+        std::filesystem::create_directories(dir_);
+        wal_path_ = dir_ / "test.wal";
+    }
+
+    void TearDown() override {
+        std::filesystem::remove_all(dir_);
+    }
+
+    std::filesystem::path dir_;
+    std::filesystem::path wal_path_;
+};
+
 // Unit tests for the engine module.
-TEST(DBTest, OverwriteReturnsNewestValue) {
+TEST_F(DBTest, OverwriteReturnsNewestValue) {
     // This test tests if the put operation overwrittes values given the same key but different value
-    DB test_db{};
+    DB test_db(wal_path_);
 
     test_db.put("test_key", "test_val_1");
     test_db.put("test_key", "test_val_2");
@@ -15,9 +42,9 @@ TEST(DBTest, OverwriteReturnsNewestValue) {
     EXPECT_EQ(result.value(), "test_val_2");
 }
 
-TEST(DBTest, GetOnDeletedKeyReturnsEmpty) {
+TEST_F(DBTest, GetOnDeletedKeyReturnsEmpty) {
     // This test tests if a deleted key returns empty
-    DB test_db{};
+    DB test_db(wal_path_);
 
     test_db.put("test_key", "test_val_1");
     test_db.del("test_key");
@@ -26,18 +53,18 @@ TEST(DBTest, GetOnDeletedKeyReturnsEmpty) {
     EXPECT_FALSE(result.has_value());
 }
 
-TEST(DBTest, GetOnMissingKeyReturnsEmpty) {
+TEST_F(DBTest, GetOnMissingKeyReturnsEmpty) {
     // This test tests if get on a non-existing key returns empty
-    DB test_db{};
+    DB test_db(wal_path_);
 
     auto result = test_db.get("test_key");
 
     EXPECT_FALSE(result.has_value());
 }
 
-TEST(DBTest, DeleteOnMissingKeyIsSafeAndReadsEmpty) {
+TEST_F(DBTest, DeleteOnMissingKeyIsSafeAndReadsEmpty) {
     // This test tests if deleting a non-existing key and retrieving it returns empty
-    DB test_db{};
+    DB test_db(wal_path_);
 
     test_db.del("test_key");
     auto result = test_db.get("test_key");
@@ -45,9 +72,9 @@ TEST(DBTest, DeleteOnMissingKeyIsSafeAndReadsEmpty) {
     EXPECT_FALSE(result.has_value());
 }
 
-TEST(DBTest, KeysIterateInSortedOrder) {
+TEST_F(DBTest, KeysIterateInSortedOrder) {
     // This test tests if the iterator returns a sorted vector
-    DB test_db{};
+    DB test_db(wal_path_);
     std::vector<DB::KeyInfo> key_vector;
     std::vector<DB::KeyInfo> sorted_key_vector = {
         {"test_key_1", false},
@@ -62,10 +89,38 @@ TEST(DBTest, KeysIterateInSortedOrder) {
     test_db.put("test_key_1", "test_value_1");
     test_db.put("test_key_2", "test_value_2");
     test_db.put("test_key_4", "test_value_4");
-    
+
     test_db.del("test_key_2");
 
     key_vector = test_db.scan();
-    
+
     EXPECT_EQ(key_vector, sorted_key_vector);
+}
+
+TEST_F(DBTest, RestartRecoversAllWritesFromWal) {
+    // Stand-in for a hard crash test (see DBCrashTest in db_crash_test.cpp
+    // for the real fork()+SIGKILL version): no graceful "flush" step exists
+    // yet at M2 — there's nothing to call before the first DB goes out of
+    // scope — so simply letting it be destroyed and constructing a second
+    // DB over the same WAL path is exactly what a restart after any kind
+    // of unclean shutdown looks like from the WAL's point of view.
+    {
+        DB first(wal_path_);
+        first.put("a", "1");
+        first.put("b", "2");
+        first.put("c", "3");
+        first.del("b");
+    }  // first and its Wal member are destroyed here
+
+    DB second(wal_path_);
+    EXPECT_EQ(second.get("a").value(), "1");
+    EXPECT_FALSE(second.get("b").has_value());
+    EXPECT_EQ(second.get("c").value(), "3");
+
+    const std::vector<DB::KeyInfo> expected = {
+        {"a", false},
+        {"b", true},
+        {"c", false},
+    };
+    EXPECT_EQ(second.scan(), expected);
 }

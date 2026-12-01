@@ -1,5 +1,26 @@
 #include "lsm/db.h"
 
+// wal_(wal_path) opens (or creates) the log file immediately — this can
+// throw (bad path, permissions), which is fine: a DB that can't durably
+// log should not come into existence at all.
+DB::DB(const std::filesystem::path& wal_path) : wal_(wal_path), next_seq_(1) {
+    // Replay walks the WAL in the order records were written, so applying
+    // each one to db_ in that same order reconstructs the exact state the
+    // memtable had right before whatever ended the previous run.
+    for (const WalRecord& record : Wal::Replay(wal_path)) {
+        Record r;
+        r.type = record.type;
+        r.value = record.value;
+        db_[record.key] = r;
+
+        // Keep new sequence numbers strictly after anything already on
+        // disk, so a restart never reuses one that's already been logged.
+        if (record.seq >= next_seq_) {
+            next_seq_ = record.seq + 1;
+        }
+    }
+}
+
 std::optional<std::string> DB::get(const std::string& k) const {
     auto it = db_.find(k);
     if (it == db_.end()) {
@@ -13,13 +34,24 @@ std::optional<std::string> DB::get(const std::string& k) const {
 }
     
 void DB::put(const std::string& k, std::string v_str) {
+    // WAL append must COMPLETE before the memtable is mutated (invariant 1):
+    // if this throws, db_ below is never touched, so a failed/incomplete
+    // log write can never become a write that's "visible but not durable".
+    wal_.append(RecordType::VALUE, next_seq_, k, v_str);
+    ++next_seq_;
+
     Record r;
     r.type = RecordType::VALUE;
     r.value = v_str;
     db_[k] = r;
 }
-    
+
 void DB::del(const std::string& k) {
+    // A delete is a write (invariant 2): log the tombstone unconditionally,
+    // same as put — no find(), no "key wasn't there so skip it".
+    wal_.append(RecordType::TOMB, next_seq_, k, "");
+    ++next_seq_;
+
     Record r;
     r.type = RecordType::TOMB;
     db_[k] = r;
