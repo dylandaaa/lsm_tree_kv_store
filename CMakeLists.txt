@@ -28,8 +28,18 @@ add_library(lsm STATIC src/db.cpp src/wal.cpp)
 target_include_directories(lsm PUBLIC include)
 add_executable(lsm_cli apps/main.cpp)
 target_link_libraries(lsm_cli PRIVATE lsm)
-add_executable(lsm_tests tests/db_test.cpp tests/wal_test.cpp)
+
+# Standalone helper process for the real kill -9 crash-recovery test
+# (tests/db_crash_test.cpp forks and execs this, then SIGKILLs it mid-run).
+add_executable(crash_writer apps/crash_writer.cpp)
+target_link_libraries(crash_writer PRIVATE lsm)
+
+add_executable(lsm_tests tests/db_test.cpp tests/db_crash_test.cpp tests/wal_test.cpp)
 target_link_libraries(lsm_tests PRIVATE lsm GTest::gtest_main)
+# Hand the test binary crash_writer's absolute build path as a string macro,
+# via a generator expression ($<TARGET_FILE:...>) rather than hardcoding a
+# path — this resolves correctly regardless of build directory or config.
+target_compile_definitions(lsm_tests PRIVATE "CRASH_WRITER_PATH=\"$<TARGET_FILE:crash_writer>\"")
 
 include(GoogleTest)
 gtest_discover_tests(lsm_tests)
