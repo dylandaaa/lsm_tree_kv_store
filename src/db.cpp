@@ -1,19 +1,55 @@
 #include "lsm/db.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
 
 #include "lsm/format.h"
 
-// wal_(wal_path) opens (or creates) the log file immediately — this can
-// throw (bad path, permissions), which is fine: a DB that can't durably
-// log should not come into existence at all.
-// const on parameters indicate this value is not going to be changed in the function.
-// combined with passing the reference, the large object is not copied, rather refers to the same object/variable.
-DB::DB(const std::filesystem::path& wal_path) : wal_(wal_path), next_seq_(1) {
+namespace {
+
+// The WAL's name inside the DB directory. One definition, so the constructor
+// and PrepareDir cannot disagree about where the log lives. Step 3 may promote
+// this to format.h alongside the .sst naming rule.
+constexpr const char* kWalFilename = "wal.log";
+
+}  // namespace
+
+// create_directories is mkdir -p, and returns false WITHOUT throwing when the
+// directory already exists — exactly the reopen case. It does throw if the
+// path exists as a regular file, which is the right outcome.
+//
+// Creation is unconditional, deliberately. LevelDB gates the same behaviour
+// behind options.create_if_missing, which DEFAULTS TO FALSE, precisely so that
+// a mistyped path fails loudly instead of handing back a silently empty
+// database — "my data vanished" and "I opened the wrong directory" otherwise
+// look identical. Revisit at M7 when there is a user-facing open path; for now
+// every test needs creation and there is no user to mislead.
+std::filesystem::path DB::PrepareDir(const std::filesystem::path& dir) {
+    std::filesystem::create_directories(dir);
+    return dir / kWalFilename;
+}
+
+// PrepareDir is called from the MEMBER INITIALIZER LIST, and that placement is
+// the whole point. The initializer list runs BEFORE the constructor body, and
+// wal_'s constructor calls open() with O_CREAT — which creates a FILE, never
+// the directory holding it. Creating the directory in the body would be too
+// late: Wal would already have failed with ENOENT.
+//
+// It takes the PARAMETER `dir`, not the member dir_, so it cannot depend on
+// member initialization order.
+//
+// wal_ opening here can still throw (permissions, a path that is a file) — and
+// that is correct: a DB that cannot durably log should not come into existence.
+DB::DB(const std::filesystem::path& dir, std::size_t flush_threshold_bytes)
+    : dir_(dir),
+      wal_(PrepareDir(dir)),
+      next_seq_(1),
+      flush_threshold_bytes_(flush_threshold_bytes) {
     // Replay walks the WAL in the order records were written, so applying
     // each one to db_ in that same order reconstructs the exact state the
     // memtable had right before whatever ended the previous run.
-    for (const WalRecord& record : Wal::Replay(wal_path)) {
+    for (const WalRecord& record : Wal::Replay(dir_ / kWalFilename)) {
         Record r{record.seq, record.type, record.value};
         db_[record.key] = r;
 

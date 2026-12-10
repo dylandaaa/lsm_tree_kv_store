@@ -6,30 +6,41 @@
 #include <filesystem>
 #include <string>
 
-// DB now owns a Wal, which needs a real file path to open — so every test
-// needs a scratch directory. Same fixture shape as WalTest in wal_test.cpp:
-// SetUp builds a fresh temp dir per test, TearDown removes it, so tests
-// never see each other's WAL files.
+// A DB is a directory, so every test needs its own scratch path. SetUp only
+// NAMES the directory — it deliberately does not create it, because creating
+// it is DB's job. TearDown removes it, so tests never see each other's files.
+//
+// Note the asymmetry: DB creating the directory does not mean DB removes it.
+// The directory is persistent state, and a destructor that deleted your
+// database would be a memorable bug.
 class DBTest : public ::testing::Test {
   protected:
     void SetUp() override {
         dir_ = std::filesystem::temp_directory_path() /
                ("db_test_" + std::to_string(::getpid()) + "_" +
                 ::testing::UnitTest::GetInstance()->current_test_info()->name());
-        std::filesystem::create_directories(dir_);
-        wal_path_ = dir_ / "test.wal";
     }
 
     void TearDown() override { std::filesystem::remove_all(dir_); }
 
     std::filesystem::path dir_;
-    std::filesystem::path wal_path_;
 };
 
 // Unit tests for the engine module.
+TEST_F(DBTest, ConstructingOverMissingDirectoryCreatesIt) {
+    // Pins the initializer-list ordering: PrepareDir has to run before wal_ is
+    // constructed, because open() with O_CREAT creates a file, never its parent
+    // directory. Get the ordering wrong and this throws ENOENT from Wal.
+    ASSERT_FALSE(std::filesystem::exists(dir_));
+
+    DB test_db(dir_);
+
+    EXPECT_TRUE(std::filesystem::is_directory(dir_));
+    EXPECT_TRUE(std::filesystem::exists(dir_ / "wal.log"));
+}
 TEST_F(DBTest, OverwriteReturnsNewestValue) {
     // This test tests if the put operation overwrittes values given the same key but different value
-    DB test_db(wal_path_);
+    DB test_db(dir_);
 
     test_db.Put("test_key", "test_val_1");
     test_db.Put("test_key", "test_val_2");
@@ -41,7 +52,7 @@ TEST_F(DBTest, OverwriteReturnsNewestValue) {
 
 TEST_F(DBTest, GetOnDeletedKeyReturnsEmpty) {
     // This test tests if a deleted key returns empty
-    DB test_db(wal_path_);
+    DB test_db(dir_);
 
     test_db.Put("test_key", "test_val_1");
     test_db.Del("test_key");
@@ -52,7 +63,7 @@ TEST_F(DBTest, GetOnDeletedKeyReturnsEmpty) {
 
 TEST_F(DBTest, GetOnMissingKeyReturnsEmpty) {
     // This test tests if get on a non-existing key returns empty
-    DB test_db(wal_path_);
+    DB test_db(dir_);
 
     auto result = test_db.Get("test_key");
 
@@ -61,7 +72,7 @@ TEST_F(DBTest, GetOnMissingKeyReturnsEmpty) {
 
 TEST_F(DBTest, DeleteOnMissingKeyIsSafeAndReadsEmpty) {
     // This test tests if deleting a non-existing key and retrieving it returns empty
-    DB test_db(wal_path_);
+    DB test_db(dir_);
 
     test_db.Del("test_key");
     auto result = test_db.Get("test_key");
@@ -71,7 +82,7 @@ TEST_F(DBTest, DeleteOnMissingKeyIsSafeAndReadsEmpty) {
 
 TEST_F(DBTest, KeysIterateInSortedOrder) {
     // This test tests if the iterator returns a sorted vector
-    DB test_db(wal_path_);
+    DB test_db(dir_);
     std::vector<DB::KeyInfo> key_vector;
     std::vector<DB::KeyInfo> sorted_key_vector = {{"test_key_1", false},
                                                   {"test_key_2", true},
@@ -96,7 +107,7 @@ TEST_F(DBTest, KeysIterateAccordingToUnsignedCharOrder) {
     // This tests if the comparator compares based on lexicographical order,
     // and whether it follows the unsigned bytes structure. This test also
     // tests for prefix + length tiebreak
-    DB test_db(wal_path_);
+    DB test_db(dir_);
     std::vector<DB::KeyInfo> key_vector;
     std::vector<DB::KeyInfo> sorted_key_vector = {{"10", false},   {"100", false},    {"9", false},
                                                   {"user", false}, {"user:1", false}, {"é", false}};
@@ -124,14 +135,14 @@ TEST_F(DBTest, RestartRecoversAllWritesFromWal) {
     // DB over the same WAL path is exactly what a restart after any kind
     // of unclean shutdown looks like from the WAL's point of view.
     {
-        DB first(wal_path_);
+        DB first(dir_);
         first.Put("a", "1");
         first.Put("b", "2");
         first.Put("c", "3");
         first.Del("b");
     }  // first and its Wal member are destroyed here
 
-    DB second(wal_path_);
+    DB second(dir_);
     EXPECT_EQ(second.Get("a").value(), "1");
     EXPECT_FALSE(second.Get("b").has_value());
     EXPECT_EQ(second.Get("c").value(), "3");

@@ -25,14 +25,11 @@ class DBCrashTest : public ::testing::Test {
     void SetUp() override {
         dir_ = std::filesystem::temp_directory_path() /
                ("db_crash_test_" + std::to_string(::getpid()));
-        std::filesystem::create_directories(dir_);
-        wal_path_ = dir_ / "test.wal";
     }
 
     void TearDown() override { std::filesystem::remove_all(dir_); }
 
     std::filesystem::path dir_;
-    std::filesystem::path wal_path_;
 };
 
 // This is the literal M2 "done when" criterion from CLAUDE.md: write keys,
@@ -51,7 +48,7 @@ TEST_F(DBCrashTest, KillMinusNineMidRunRecoversExactlyAcknowledgedPrefix) {
         // crash_writer's. If execl ever returns, it failed — bail out
         // with a distinct exit code rather than falling through into
         // GTest code that doesn't belong in this process.
-        execl(CRASH_WRITER_PATH, CRASH_WRITER_PATH, wal_path_.c_str(), static_cast<char*>(nullptr));
+        execl(CRASH_WRITER_PATH, CRASH_WRITER_PATH, dir_.c_str(), static_cast<char*>(nullptr));
         _exit(127);
     }
 
@@ -68,7 +65,7 @@ TEST_F(DBCrashTest, KillMinusNineMidRunRecoversExactlyAcknowledgedPrefix) {
 
     // Restart: a fresh DB over the same WAL path replays whatever the
     // killed process managed to get fsync'd before it died.
-    DB recovered(wal_path_);
+    DB recovered(dir_);
     const std::vector<DB::KeyInfo> keys = recovered.Scan();
 
     // Scan() returns std::map's lexicographic string order, NOT numeric

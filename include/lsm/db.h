@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -13,11 +14,22 @@
 
 class DB {
   public:
-    // Opens (or creates) the WAL at wal_path and replays any records
-    // already sitting in it into the memtable before returning — so a DB
-    // constructed over a WAL from a previous run picks up exactly where
-    // that run left off, instead of starting from an empty, wrong view.
-    explicit DB(const std::filesystem::path& wal_path);
+    // Flush the memtable once its encoded size passes this. Bytes, not entry
+    // count: the point is bounding MEMORY, and entry count does not bound it
+    // when entries range from 20 bytes to 20 KB. 4 MiB is LevelDB's
+    // write_buffer_size default. A threshold you cannot make tiny is a
+    // threshold you cannot test, hence the constructor parameter.
+    static constexpr std::size_t kDefaultFlushThresholdBytes = 4 * 1024 * 1024;
+
+    // A DB is a DIRECTORY, not a file. It holds one WAL and, from M3, N .sst
+    // files — so `dir` is the whole database, and DB creates it if absent
+    // rather than making every caller know the layout.
+    //
+    // Replays the WAL inside it before returning, so a DB opened over a
+    // directory from a previous run picks up exactly where that run left off
+    // instead of starting from an empty, wrong view.
+    explicit DB(const std::filesystem::path& dir,
+                std::size_t flush_threshold_bytes = kDefaultFlushThresholdBytes);
 
     struct KeyInfo {
         std::string key;
@@ -44,7 +56,17 @@ class DB {
         std::string value;
     };
 
-    Wal wal_;            // durability log — every Put/Del hits this before db_
-    uint64_t next_seq_;  // DB owns sequence numbers (see architecture note in CLAUDE.md)
+    // Creates `dir` if absent and returns the path of the WAL inside it.
+    // Static because it runs from the member initializer list, before any
+    // member of this object exists — see the comment on the definition.
+    static std::filesystem::path PrepareDir(const std::filesystem::path& dir);
+
+    // DECLARATION ORDER IS LOAD-BEARING. Members are initialized in the order
+    // declared here, not the order written in the initializer list, and wal_
+    // can only be constructed once the directory exists.
+    std::filesystem::path dir_;          // the database; owns the WAL and every .sst
+    Wal wal_;                            // durability log — every Put/Del hits this before db_
+    uint64_t next_seq_;                  // DB owns sequence numbers (see CLAUDE.md)
+    std::size_t flush_threshold_bytes_;  // unused until M3 step 7 wires up flush()
     std::map<std::string, Record> db_;
 };
