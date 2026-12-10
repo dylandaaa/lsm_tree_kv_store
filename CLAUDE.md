@@ -81,7 +81,12 @@ Debug build has **ASan + UBSan** on, so a passing test means correct *and* memor
   `RecordType::VALUE` / `TOMB` are deliberately left MACRO_CASE so the vault design notes
   keep matching the code.
 - Formatting is `clang-format` (`.clang-format` at the repo root): Google, with `IndentWidth: 4`,
-  `ColumnLimit: 100` and **`ReflowComments: false`**. Run `clang-format -i` on anything you touch.
+  `ColumnLimit: 100` and **`ReflowComments: false`**. Run `clang-format -i` on C++ files
+  ONLY: `git ls-files '*.cpp' '*.h' | xargs clang-format -i`. A blanket `clang-format -i *`
+  will happily "format" `CMakeLists.txt`, `README.md` and this file as if they were C++ —
+  spaces around `:` and `=`, `-Wall` rewritten as `- Wall`, `# Heading` as `#Heading`. That
+  mangled all three on 2026-12-10 and broke the CMake configure step. clang-format has no
+  file-type allowlist; the glob is the allowlist.
   The last one is load-bearing: Google's default rewraps the ASCII record-layout diagrams into
   garbage. The big one in `wal.cpp` is additionally fenced with `// clang-format off/on`.
 - **After any rename, check the symbol table, not just the test count.** An unqualified call can
