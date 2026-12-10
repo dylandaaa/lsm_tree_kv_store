@@ -97,6 +97,36 @@ TEST_F(DBTest, KeysIterateInSortedOrder) {
     EXPECT_EQ(key_vector, sorted_key_vector);
 }
 
+TEST_F(DBTest, KeysIterateAccordingToUnsignedCharOrder) {
+    // This tests if the comparator compares based on lexicographical order,
+    // and whether it follows the unsigned bytes structure. This test also
+    // tests for prefix + length tiebreak
+    DB test_db(wal_path_);
+    std::vector<DB::KeyInfo> key_vector;
+    std::vector<DB::KeyInfo> sorted_key_vector = {
+        {"10", false},
+        {"100", false},
+        {"9", false},
+        {"user", false},
+        {"user:1", false},
+        {"é", false}
+    };
+
+    // "é" is UTF-8 C3 A9 — a 2-byte key whose first byte is >= 0x80.
+    ASSERT_EQ(std::string("é").size(), 2u);
+
+    test_db.put("é", "val");
+    test_db.put("9", "val");
+    test_db.put("user:1", "val");
+    test_db.put("100", "val");
+    test_db.put("10", "val");
+    test_db.put("user", "val");
+
+    key_vector = test_db.scan();
+
+    EXPECT_EQ(key_vector, sorted_key_vector);
+}
+
 TEST_F(DBTest, RestartRecoversAllWritesFromWal) {
     // Stand-in for a hard crash test (see DBCrashTest in db_crash_test.cpp
     // for the real fork()+SIGKILL version): no graceful "flush" step exists
