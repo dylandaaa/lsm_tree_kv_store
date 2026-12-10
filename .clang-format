@@ -1,0 +1,19 @@
+# Google style, with three deliberate departures. See CLAUDE.md.
+BasedOnStyle: Google
+
+# Google is 2; this repo was written at 4 and reflowing every line buys nothing.
+IndentWidth: 4
+
+# Google is 80. The comment prose here is written to ~100 and reads better for it.
+ColumnLimit: 100
+
+# NON-NEGOTIABLE: protects the ASCII record-layout diagrams in wal.cpp and
+# format.h. Google defaults this to true, which rewraps them into garbage.
+ReflowComments: false
+
+# Keep "  public:" / "  private:" where they already are.
+AccessModifierOffset: -2
+
+# Deterministic across files rather than inferred per file.
+DerivePointerAlignment: false
+PointerAlignment: Left

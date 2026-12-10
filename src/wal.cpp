@@ -1,3 +1,4 @@
+// clang-format off
 // Invariants:
 // - All integers little-endian. Serialized field by field — never memcpy a struct.
 // - Replay rejects a record when remaining_bytes_in_file < 21,
@@ -12,6 +13,7 @@
 //       |<-4B-->|<------------------ header, 21B total ------------------>|
 //               |<-------------------- CRC covers bytes 4..end ---------------------->|
 
+// clang-format on
 #include <fcntl.h>
 #include <unistd.h>
 #include <cerrno>
