@@ -76,6 +76,17 @@ Debug build has **ASan + UBSan** on, so a passing test means correct *and* memor
 - Commit messages: lowercase `type: description`, e.g. `feat: implement scan`,
   `refactor: rename files`, `tests: implement unit test for engine`. No body.
 - Private members get a trailing underscore: `db_`, `fd_`.
+- Functions and methods are **PascalCase** (Google style): `Put`, `Get`, `Del`, `Scan`,
+  `Append`, `Sync`, `PutU32`, `WriteAll`. Locals stay `snake_case`; constants stay `kLikeThis`.
+  `RecordType::VALUE` / `TOMB` are deliberately left MACRO_CASE so the vault design notes
+  keep matching the code.
+- Formatting is `clang-format` (`.clang-format` at the repo root): Google, with `IndentWidth: 4`,
+  `ColumnLimit: 100` and **`ReflowComments: false`**. Run `clang-format -i` on anything you touch.
+  The last one is load-bearing: Google's default rewraps the ASCII record-layout diagrams into
+  garbage. The big one in `wal.cpp` is additionally fenced with `// clang-format off/on`.
+- **After any rename, check the symbol table, not just the test count.** An unqualified call can
+  silently re-bind to a libc function with a compatible signature — `sync()` inside `Wal::Append`
+  resolved to `::sync(2)` and all 17 tests still passed. `nm -C --undefined-only <obj>.o` catches it.
 - Quotes for own headers (`"lsm/wal.h"`), angle brackets for system/third-party.
 - **Include what you use** — every header includes the headers for the names it mentions,
   relying on nothing transitive.
