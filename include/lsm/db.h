@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <string>
 #include <optional>
+#include <ostream>
 #include <map>
 #include <vector>
 
@@ -24,6 +25,10 @@ class DB {
 
         friend bool operator==(const KeyInfo& a, const KeyInfo& b) {
           return (a.key == b.key) && (a.is_deleted == b.is_deleted);
+        }
+
+        friend std::ostream& operator<<(std::ostream& os, const KeyInfo& ki) {
+          return os << "{" << ki.key << "," << (ki.is_deleted ? "DELETED" : "live") << "}";
         }
     };
 
