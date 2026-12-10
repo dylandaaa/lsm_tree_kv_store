@@ -32,10 +32,10 @@ class DB {
         }
     };
 
-    std::optional<std::string> get(const std::string& k) const;
-    void put(const std::string& k, std::string v_str);
-    void del(const std::string& k);
-    std::vector<KeyInfo> scan() const;
+    std::optional<std::string> Get(const std::string& k) const;
+    void Put(const std::string& k, std::string v_str);
+    void Del(const std::string& k);
+    std::vector<KeyInfo> Scan() const;
 
   private:
     struct Record {
@@ -44,7 +44,7 @@ class DB {
         std::string value;
     };
 
-    Wal wal_;                  // durability log — every put/del hits this before db_
+    Wal wal_;                  // durability log — every Put/Del hits this before db_
     uint64_t next_seq_;        // DB owns sequence numbers (see architecture note in CLAUDE.md)
     std::map<std::string, Record> db_;
 };

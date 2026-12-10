@@ -34,10 +34,10 @@ TEST_F(DBTest, OverwriteReturnsNewestValue) {
     // This test tests if the put operation overwrittes values given the same key but different value
     DB test_db(wal_path_);
 
-    test_db.put("test_key", "test_val_1");
-    test_db.put("test_key", "test_val_2");
+    test_db.Put("test_key", "test_val_1");
+    test_db.Put("test_key", "test_val_2");
 
-    auto result = test_db.get("test_key");
+    auto result = test_db.Get("test_key");
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(result.value(), "test_val_2");
 }
@@ -46,10 +46,10 @@ TEST_F(DBTest, GetOnDeletedKeyReturnsEmpty) {
     // This test tests if a deleted key returns empty
     DB test_db(wal_path_);
 
-    test_db.put("test_key", "test_val_1");
-    test_db.del("test_key");
+    test_db.Put("test_key", "test_val_1");
+    test_db.Del("test_key");
 
-    auto result = test_db.get("test_key");
+    auto result = test_db.Get("test_key");
     EXPECT_FALSE(result.has_value());
 }
 
@@ -57,7 +57,7 @@ TEST_F(DBTest, GetOnMissingKeyReturnsEmpty) {
     // This test tests if get on a non-existing key returns empty
     DB test_db(wal_path_);
 
-    auto result = test_db.get("test_key");
+    auto result = test_db.Get("test_key");
 
     EXPECT_FALSE(result.has_value());
 }
@@ -66,8 +66,8 @@ TEST_F(DBTest, DeleteOnMissingKeyIsSafeAndReadsEmpty) {
     // This test tests if deleting a non-existing key and retrieving it returns empty
     DB test_db(wal_path_);
 
-    test_db.del("test_key");
-    auto result = test_db.get("test_key");
+    test_db.Del("test_key");
+    auto result = test_db.Get("test_key");
 
     EXPECT_FALSE(result.has_value());
 }
@@ -84,15 +84,15 @@ TEST_F(DBTest, KeysIterateInSortedOrder) {
         {"test_key_5", false}
     };
 
-    test_db.put("test_key_5", "test_value_5");
-    test_db.put("test_key_3", "test_value_3");
-    test_db.put("test_key_1", "test_value_1");
-    test_db.put("test_key_2", "test_value_2");
-    test_db.put("test_key_4", "test_value_4");
+    test_db.Put("test_key_5", "test_value_5");
+    test_db.Put("test_key_3", "test_value_3");
+    test_db.Put("test_key_1", "test_value_1");
+    test_db.Put("test_key_2", "test_value_2");
+    test_db.Put("test_key_4", "test_value_4");
 
-    test_db.del("test_key_2");
+    test_db.Del("test_key_2");
 
-    key_vector = test_db.scan();
+    key_vector = test_db.Scan();
 
     EXPECT_EQ(key_vector, sorted_key_vector);
 }
@@ -115,14 +115,14 @@ TEST_F(DBTest, KeysIterateAccordingToUnsignedCharOrder) {
     // "é" is UTF-8 C3 A9 — a 2-byte key whose first byte is >= 0x80.
     ASSERT_EQ(std::string("é").size(), 2u);
 
-    test_db.put("é", "val");
-    test_db.put("9", "val");
-    test_db.put("user:1", "val");
-    test_db.put("100", "val");
-    test_db.put("10", "val");
-    test_db.put("user", "val");
+    test_db.Put("é", "val");
+    test_db.Put("9", "val");
+    test_db.Put("user:1", "val");
+    test_db.Put("100", "val");
+    test_db.Put("10", "val");
+    test_db.Put("user", "val");
 
-    key_vector = test_db.scan();
+    key_vector = test_db.Scan();
 
     EXPECT_EQ(key_vector, sorted_key_vector);
 }
@@ -136,21 +136,21 @@ TEST_F(DBTest, RestartRecoversAllWritesFromWal) {
     // of unclean shutdown looks like from the WAL's point of view.
     {
         DB first(wal_path_);
-        first.put("a", "1");
-        first.put("b", "2");
-        first.put("c", "3");
-        first.del("b");
+        first.Put("a", "1");
+        first.Put("b", "2");
+        first.Put("c", "3");
+        first.Del("b");
     }  // first and its Wal member are destroyed here
 
     DB second(wal_path_);
-    EXPECT_EQ(second.get("a").value(), "1");
-    EXPECT_FALSE(second.get("b").has_value());
-    EXPECT_EQ(second.get("c").value(), "3");
+    EXPECT_EQ(second.Get("a").value(), "1");
+    EXPECT_FALSE(second.Get("b").has_value());
+    EXPECT_EQ(second.Get("c").value(), "3");
 
     const std::vector<DB::KeyInfo> expected = {
         {"a", false},
         {"b", true},
         {"c", false},
     };
-    EXPECT_EQ(second.scan(), expected);
+    EXPECT_EQ(second.Scan(), expected);
 }

@@ -63,9 +63,9 @@ TEST_F(WalTest, ConstructAndDestructLeavesEmptyFileOnDisk) {
 TEST_F(WalTest, AppendMultipleRecordsWritesExpectedByteCount) {
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 1, "k1", "v1");
-        wal.append(RecordType::VALUE, 2, "k2", "v2longer");
-        wal.append(RecordType::TOMB, 3, "k3", "");
+        wal.Append(RecordType::VALUE, 1, "k1", "v1");
+        wal.Append(RecordType::VALUE, 2, "k2", "v2longer");
+        wal.Append(RecordType::TOMB, 3, "k3", "");
     }
 
     // header(21) + key + value, summed across all three records.
@@ -77,7 +77,7 @@ TEST_F(WalTest, AppendMultipleRecordsWritesExpectedByteCount) {
 TEST_F(WalTest, AppendedRecordMatchesByteFormatOnDisk) {
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 42, "key", "val");
+        wal.Append(RecordType::VALUE, 42, "key", "val");
     }
 
     const std::string bytes = ReadWholeFile();
@@ -103,7 +103,7 @@ TEST_F(WalTest, AppendedRecordMatchesByteFormatOnDisk) {
 TEST_F(WalTest, Crc32MatchesZlibReferenceValue) {
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, /*seq=*/1, "k", "v");
+        wal.Append(RecordType::VALUE, /*seq=*/1, "k", "v");
     }
 
     const std::string bytes = ReadWholeFile();
@@ -124,7 +124,7 @@ TEST_F(WalTest, Crc32MatchesZlibReferenceValue) {
 TEST_F(WalTest, ReopeningExistingWalNeverTruncates) {
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 1, "a", "1");
+        wal.Append(RecordType::VALUE, 1, "a", "1");
     }
     const auto size_after_first_open = std::filesystem::file_size(path_);
     ASSERT_GT(size_after_first_open, 0u);
@@ -133,7 +133,7 @@ TEST_F(WalTest, ReopeningExistingWalNeverTruncates) {
         // Opening the same path again must preserve existing bytes — this is
         // where O_TRUNC would silently wipe the log (invariant 5).
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 2, "b", "2");
+        wal.Append(RecordType::VALUE, 2, "b", "2");
     }
 
     const auto size_after_second_open = std::filesystem::file_size(path_);
@@ -150,9 +150,9 @@ TEST_F(WalTest, ReplayOnMissingFileReturnsEmpty) {
 TEST_F(WalTest, ReplayReturnsAllRecordsInOrder) {
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 1, "a", "1");
-        wal.append(RecordType::VALUE, 2, "b", "2");
-        wal.append(RecordType::TOMB, 3, "a", "");
+        wal.Append(RecordType::VALUE, 1, "a", "1");
+        wal.Append(RecordType::VALUE, 2, "b", "2");
+        wal.Append(RecordType::TOMB, 3, "a", "");
     }
 
     const std::vector<WalRecord> records = Wal::Replay(path_);
@@ -176,8 +176,8 @@ TEST_F(WalTest, ReplayReturnsAllRecordsInOrder) {
 TEST_F(WalTest, ReplayTruncatesTornTailAndKeepsGoodRecords) {
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 1, "a", "1");
-        wal.append(RecordType::VALUE, 2, "b", "2");
+        wal.Append(RecordType::VALUE, 1, "a", "1");
+        wal.Append(RecordType::VALUE, 2, "b", "2");
     }
     const auto good_size = std::filesystem::file_size(path_);
 
@@ -208,7 +208,7 @@ TEST_F(WalTest, ReplayTruncatesTornTailAndKeepsGoodRecords) {
 TEST_F(WalTest, ReplayThenAppendContinuesRightAfterLastGoodRecord) {
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 1, "a", "1");
+        wal.Append(RecordType::VALUE, 1, "a", "1");
     }
     const auto good_size = std::filesystem::file_size(path_);
 
@@ -227,7 +227,7 @@ TEST_F(WalTest, ReplayThenAppendContinuesRightAfterLastGoodRecord) {
 
     {
         Wal wal(path_);
-        wal.append(RecordType::VALUE, 2, "b", "2");
+        wal.Append(RecordType::VALUE, 2, "b", "2");
     }
 
     const std::vector<WalRecord> records = Wal::Replay(path_);

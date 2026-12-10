@@ -23,7 +23,7 @@ DB::DB(const std::filesystem::path& wal_path) : wal_(wal_path), next_seq_(1) {
     }
 }
 
-std::optional<std::string> DB::get(const std::string& k) const {
+std::optional<std::string> DB::Get(const std::string& k) const {
     auto it = db_.find(k);
     if (it == db_.end()) {
         return std::nullopt;
@@ -35,28 +35,28 @@ std::optional<std::string> DB::get(const std::string& k) const {
     return r.value;
 }
 
-void DB::put(const std::string& k, std::string v_str) {
+void DB::Put(const std::string& k, std::string v_str) {
     // WAL append must COMPLETE before the memtable is mutated (invariant 1):
     // if this throws, db_ below is never touched, so a failed/incomplete
     // log write can never become a write that's "visible but not durable".
     const uint64_t seq = next_seq_++;
-    wal_.append(RecordType::VALUE, seq, k, v_str);
+    wal_.Append(RecordType::VALUE, seq, k, v_str);
 
     Record r{seq, RecordType::VALUE, v_str};
     db_[k] = r;
 }
 
-void DB::del(const std::string& k) {
+void DB::Del(const std::string& k) {
     // A delete is a write (invariant 2): log the tombstone unconditionally,
     // same as put — no find(), no "key wasn't there so skip it".
     const uint64_t seq = next_seq_++;
-    wal_.append(RecordType::TOMB, seq, k, "");
+    wal_.Append(RecordType::TOMB, seq, k, "");
 
     Record r{seq, RecordType::TOMB, ""};
     db_[k] = r;
 }
 
-std::vector<DB::KeyInfo> DB::scan() const {
+std::vector<DB::KeyInfo> DB::Scan() const {
     std::vector<KeyInfo> key_vector;
     key_vector.reserve(db_.size());
     for (auto it = db_.begin(); it != db_.end(); ++it) {

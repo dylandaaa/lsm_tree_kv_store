@@ -18,6 +18,6 @@ int main(int argc, char** argv) {
 
     DB db(argv[1]);
     for (uint64_t i = 0;; ++i) {
-        db.put("key_" + std::to_string(i), "val_" + std::to_string(i));
+        db.Put("key_" + std::to_string(i), "val_" + std::to_string(i));
     }
 }

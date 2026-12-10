@@ -26,8 +26,8 @@ class Wal {
     Wal(const Wal&)            = delete;               // One fd, one owner
     Wal& operator=(const Wal&) = delete;
 
-    void append(RecordType type, uint64_t seq, const std::string& key, const std::string& value);          // Serialize + write + fsync
-    void sync();                                                                                           // Explicit flush, may throw
+    void Append(RecordType type, uint64_t seq, const std::string& key, const std::string& value);          // Serialize + write + fsync
+    void Sync();                                                                                           // Explicit flush, may throw
 
     // Reads every complete, checksum-valid record from `path`, in the order
     // they were written. If the file doesn't exist yet, that's just "no

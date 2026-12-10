@@ -41,7 +41,7 @@ class DBCrashTest : public ::testing::Test {
 // This is the literal M2 "done when" criterion from CLAUDE.md: write keys,
 // kill -9 mid-run, restart, and every acknowledged key is still there.
 //
-// "Acknowledged" here means "fsync'd by Wal::append before the process
+// "Acknowledged" here means "fsync'd by Wal::Append before the process
 // died" — crash_writer never gets a chance to do anything graceful, so
 // whatever survives is exactly what the WAL's durability guarantee
 // actually buys us, not what our own cleanup code happens to do.
@@ -72,9 +72,9 @@ TEST_F(DBCrashTest, KillMinusNineMidRunRecoversExactlyAcknowledgedPrefix) {
     // Restart: a fresh DB over the same WAL path replays whatever the
     // killed process managed to get fsync'd before it died.
     DB recovered(wal_path_);
-    const std::vector<DB::KeyInfo> keys = recovered.scan();
+    const std::vector<DB::KeyInfo> keys = recovered.Scan();
 
-    // scan() returns std::map's lexicographic string order, NOT numeric
+    // Scan() returns std::map's lexicographic string order, NOT numeric
     // insertion order ("key_10" sorts before "key_2") — so recover the
     // intended index from each key's suffix instead of assuming position
     // i holds key_i.
@@ -87,7 +87,7 @@ TEST_F(DBCrashTest, KillMinusNineMidRunRecoversExactlyAcknowledgedPrefix) {
         const uint64_t idx = std::stoull(info.key.substr(4));
         recovered_indices.push_back(idx);
 
-        const auto value = recovered.get(info.key);
+        const auto value = recovered.Get(info.key);
         ASSERT_TRUE(value.has_value());
         EXPECT_EQ(value.value(), "val_" + std::to_string(idx));
     }

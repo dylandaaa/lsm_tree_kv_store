@@ -29,26 +29,26 @@ namespace {
 // Least-significant byte first, so the byte order lives in this loop rather
 // than in the CPU's memory layout — identical output on a big-endian host.
 
-void put_u32(std::string& buf, uint32_t v) {
+void PutU32(std::string& buf, uint32_t v) {
     for (int i = 0; i < 4; ++i) {
         buf.push_back(static_cast<char>(v & 0xFF));  // take the low byte
         v >>= 8;                                     // promote the next one
     }
 }
 
-void put_u64(std::string& buf, uint64_t v) {
+void PutU64(std::string& buf, uint64_t v) {
     for (int i = 0; i < 8; ++i) {
         buf.push_back(static_cast<char>(v & 0xFF));
         v >>= 8;
     }
 }
 
-// Inverse of put_u32/put_u64: read a little-endian integer out of `buf`
+// Inverse of PutU32/PutU64: read a little-endian integer out of `buf`
 // starting at `offset`. Built the same byte-at-a-time way, for the same
 // reason — no reinterpret_cast of raw bytes onto an integer type, which
 // would bake in the host's endianness and alignment assumptions instead
 // of the file format's.
-uint32_t get_u32(const std::string& buf, std::size_t offset) {
+uint32_t GetU32(const std::string& buf, std::size_t offset) {
     uint32_t v = 0;
     for (int i = 3; i >= 0; --i) {
         v = (v << 8) | static_cast<unsigned char>(buf[offset + static_cast<std::size_t>(i)]);
@@ -56,7 +56,7 @@ uint32_t get_u32(const std::string& buf, std::size_t offset) {
     return v;
 }
 
-uint64_t get_u64(const std::string& buf, std::size_t offset) {
+uint64_t GetU64(const std::string& buf, std::size_t offset) {
     uint64_t v = 0;
     for (int i = 7; i >= 0; --i) {
         v = (v << 8) | static_cast<unsigned char>(buf[offset + static_cast<std::size_t>(i)]);
@@ -104,7 +104,7 @@ uint32_t Crc32(const char* data, std::size_t n) {
 
 // write() may write fewer bytes than requested (a "short write"), so loop
 // until everything is out. Without this the log silently loses bytes.
-void write_all(int fd, const char* data, std::size_t n) {
+void WriteAll(int fd, const char* data, std::size_t n) {
     while (n > 0) {
         const ssize_t written = write(fd, data, n);
         if (written < 0) {
@@ -132,7 +132,7 @@ Wal::~Wal() {
     close(fd_);
 }
 
-void Wal::append(RecordType type, uint64_t seq, const std::string& key, const std::string& value) {
+void Wal::Append(RecordType type, uint64_t seq, const std::string& key, const std::string& value) {
     // Validate at the boundary so the static_casts below are provably safe.
     // constexpr evaluates this at compile time, reducing runtime overhead.
     constexpr std::size_t kMaxField = std::numeric_limits<uint32_t>::max();
@@ -147,10 +147,10 @@ void Wal::append(RecordType type, uint64_t seq, const std::string& key, const st
     std::string buf;
     buf.reserve(kHeaderSize + key.size() + value.size());
 
-    put_u32(buf, 0);  // CRC placeholder — reserve the space, backfill below
-    put_u64(buf, seq);
-    put_u32(buf, static_cast<uint32_t>(key.size()));
-    put_u32(buf, static_cast<uint32_t>(value.size()));
+    PutU32(buf, 0);  // CRC placeholder — reserve the space, backfill below
+    PutU64(buf, seq);
+    PutU32(buf, static_cast<uint32_t>(key.size()));
+    PutU32(buf, static_cast<uint32_t>(value.size()));
     buf.push_back(static_cast<char>(type));
     buf.append(key);
     buf.append(value);
@@ -160,16 +160,16 @@ void Wal::append(RecordType type, uint64_t seq, const std::string& key, const st
     // it into the placeholder now that the whole record is in memory.
     const uint32_t crc = Crc32(buf.data() + sizeof(uint32_t), buf.size() - sizeof(uint32_t));
     for (int i = 0; i < 4; ++i) {
-        buf[i] = static_cast<char>((crc >> (8 * i)) & 0xFF);  // little-endian, same convention as put_u32
+        buf[i] = static_cast<char>((crc >> (8 * i)) & 0xFF);  // little-endian, same convention as PutU32
     }
 
     // WAL append must COMPLETE before the memtable is mutated — that is what
     // "write-ahead" means. DB relies on this call being durable on return.
-    write_all(fd_, buf.data(), buf.size());
-    sync();
+    WriteAll(fd_, buf.data(), buf.size());
+    Sync();
 }
 
-void Wal::sync() {
+void Wal::Sync() {
     if (fsync(fd_) != 0) {
         const int err = errno;
         throw std::system_error{err, std::generic_category(), "WAL fsync"};
@@ -187,7 +187,7 @@ std::vector<WalRecord> Wal::Replay(const std::filesystem::path& path) {
         throw std::system_error{err, std::generic_category(), "opening WAL for replay"};
     }
 
-    // Pull the whole file into memory up front, the same way append() builds
+    // Pull the whole file into memory up front, the same way Append() builds
     // a whole record before writing it. WAL files are small at this
     // milestone; streaming is a later optimization, not a correctness need.
     std::string bytes;
@@ -220,10 +220,10 @@ std::vector<WalRecord> Wal::Replay(const std::filesystem::path& path) {
             break;  // not enough bytes left for even a header — torn tail
         }
 
-        const uint32_t stored_crc  = get_u32(bytes, pos);
-        const uint64_t seq         = get_u64(bytes, pos + 4);
-        const uint32_t key_size    = get_u32(bytes, pos + 12);
-        const uint32_t value_size  = get_u32(bytes, pos + 16);
+        const uint32_t stored_crc  = GetU32(bytes, pos);
+        const uint64_t seq         = GetU64(bytes, pos + 4);
+        const uint32_t key_size    = GetU32(bytes, pos + 12);
+        const uint32_t value_size  = GetU32(bytes, pos + 16);
         const uint8_t type_byte    = static_cast<uint8_t>(bytes[pos + 20]);
 
         // Widen to uint64_t before adding: key_size and value_size are each
