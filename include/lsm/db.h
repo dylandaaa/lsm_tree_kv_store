@@ -39,6 +39,7 @@ class DB {
 
   private:
     struct Record {
+        uint64_t seq;
         RecordType type;
         std::string value;
     };
