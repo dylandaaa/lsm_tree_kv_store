@@ -24,7 +24,7 @@ FetchContent_MakeAvailable(googletest)
 
 enable_testing()
 
-add_library(lsm STATIC src/db.cpp src/wal.cpp)
+add_library(lsm STATIC src/db.cpp src/wal.cpp src/coding.cpp)
 target_include_directories(lsm PUBLIC include)
 add_executable(lsm_cli apps/main.cpp)
 target_link_libraries(lsm_cli PRIVATE lsm)

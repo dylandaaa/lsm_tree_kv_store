@@ -15,6 +15,7 @@
 
 // clang-format on
 #include "lsm/wal.h"
+#include "lsm/coding.h"
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -27,45 +28,6 @@
 #include <system_error>
 
 namespace {
-
-// Serialize an unsigned integer as little-endian bytes, appending to buf.
-// Least-significant byte first, so the byte order lives in this loop rather
-// than in the CPU's memory layout — identical output on a big-endian host.
-
-void PutU32(std::string& buf, uint32_t v) {
-    for (int i = 0; i < 4; ++i) {
-        buf.push_back(static_cast<char>(v & 0xFF));  // take the low byte
-        v >>= 8;                                     // promote the next one
-    }
-}
-
-void PutU64(std::string& buf, uint64_t v) {
-    for (int i = 0; i < 8; ++i) {
-        buf.push_back(static_cast<char>(v & 0xFF));
-        v >>= 8;
-    }
-}
-
-// Inverse of PutU32/PutU64: read a little-endian integer out of `buf`
-// starting at `offset`. Built the same byte-at-a-time way, for the same
-// reason — no reinterpret_cast of raw bytes onto an integer type, which
-// would bake in the host's endianness and alignment assumptions instead
-// of the file format's.
-uint32_t GetU32(const std::string& buf, std::size_t offset) {
-    uint32_t v = 0;
-    for (int i = 3; i >= 0; --i) {
-        v = (v << 8) | static_cast<unsigned char>(buf[offset + static_cast<std::size_t>(i)]);
-    }
-    return v;
-}
-
-uint64_t GetU64(const std::string& buf, std::size_t offset) {
-    uint64_t v = 0;
-    for (int i = 7; i >= 0; --i) {
-        v = (v << 8) | static_cast<unsigned char>(buf[offset + static_cast<std::size_t>(i)]);
-    }
-    return v;
-}
 
 // CRC-32/ISO-HDLC — the "standard" CRC32 used by zlib, Ethernet, gzip, PNG,
 // and (not coincidentally) LevelDB's own log format. Picking the common one
@@ -91,18 +53,6 @@ const uint32_t* Crc32Table() {
         initialized = true;
     }
     return table;
-}
-
-// Computes CRC-32/ISO-HDLC over [data, data+n). This matches the "crc32"
-// most people already know (zlib's crc32(), Python's zlib.crc32()).
-uint32_t Crc32(const char* data, std::size_t n) {
-    const uint32_t* table = Crc32Table();
-    uint32_t crc = 0xFFFFFFFFu;  // initial value, per the standard
-    for (std::size_t i = 0; i < n; ++i) {
-        const unsigned char byte = static_cast<unsigned char>(data[i]);
-        crc = table[(crc ^ byte) & 0xFF] ^ (crc >> 8);
-    }
-    return crc ^ 0xFFFFFFFFu;  // final XOR, per the standard
 }
 
 // write() may write fewer bytes than requested (a "short write"), so loop
