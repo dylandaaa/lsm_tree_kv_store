@@ -15,7 +15,6 @@
 
 // clang-format on
 #include "lsm/wal.h"
-#include "lsm/coding.h"
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -27,52 +26,8 @@
 #include <stdexcept>
 #include <system_error>
 
-namespace {
-
-// CRC-32/ISO-HDLC — the "standard" CRC32 used by zlib, Ethernet, gzip, PNG,
-// and (not coincidentally) LevelDB's own log format. Picking the common one
-// means replay can be checked against reference implementations/tools if
-// something ever looks wrong, and there's no ambiguity about which variant
-// to reconstruct on the read side.
-//
-// Table-driven CRC32: built once, reused for every byte of every record.
-// A function-local static initializes on first call and persists for the
-// life of the program — cheaper than recomputing the table every append.
-const uint32_t* Crc32Table() {
-    static uint32_t table[256];
-    static bool initialized = false;
-    if (!initialized) {
-        constexpr uint32_t kPoly = 0xEDB88320u;  // reversed CRC-32/ISO-HDLC polynomial
-        for (uint32_t i = 0; i < 256; ++i) {
-            uint32_t c = i;
-            for (int bit = 0; bit < 8; ++bit) {
-                c = (c & 1) ? (kPoly ^ (c >> 1)) : (c >> 1);
-            }
-            table[i] = c;
-        }
-        initialized = true;
-    }
-    return table;
-}
-
-// write() may write fewer bytes than requested (a "short write"), so loop
-// until everything is out. Without this the log silently loses bytes.
-void WriteAll(int fd, const char* data, std::size_t n) {
-    while (n > 0) {
-        const ssize_t written = write(fd, data, n);
-        if (written < 0) {
-            if (errno == EINTR) {
-                continue;  // interrupted by a signal before writing anything; retry
-            }
-            const int err = errno;  // capture before anything else can clobber it
-            throw std::system_error{err, std::generic_category(), "WAL write"};
-        }
-        data += written;
-        n -= static_cast<std::size_t>(written);
-    }
-}
-
-}  // namespace
+#include "lsm/coding.h"
+#include "lsm/io.h"
 
 Wal::Wal(const std::filesystem::path& path)
     : fd_(open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT, 0600)) {
