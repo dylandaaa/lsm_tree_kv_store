@@ -3,6 +3,8 @@
 // wal_(wal_path) opens (or creates) the log file immediately — this can
 // throw (bad path, permissions), which is fine: a DB that can't durably
 // log should not come into existence at all.
+// const on parameters indicate this value is not going to be changed in the function.
+// combined with passing the reference, the large object is not copied, rather refers to the same object/variable.
 DB::DB(const std::filesystem::path& wal_path) : wal_(wal_path), next_seq_(1) {
     // Replay walks the WAL in the order records were written, so applying
     // each one to db_ in that same order reconstructs the exact state the
@@ -32,7 +34,7 @@ std::optional<std::string> DB::get(const std::string& k) const {
     }
     return r.value;
 }
-    
+
 void DB::put(const std::string& k, std::string v_str) {
     // WAL append must COMPLETE before the memtable is mutated (invariant 1):
     // if this throws, db_ below is never touched, so a failed/incomplete

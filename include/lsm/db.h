@@ -36,7 +36,7 @@ class DB {
     struct Record {
         RecordType type;
         std::string value;
-        };
+    };
 
     Wal wal_;                  // durability log — every put/del hits this before db_
     uint64_t next_seq_;        // DB owns sequence numbers (see architecture note in CLAUDE.md)

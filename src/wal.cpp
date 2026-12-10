@@ -134,6 +134,7 @@ Wal::~Wal() {
 
 void Wal::append(RecordType type, uint64_t seq, const std::string& key, const std::string& value) {
     // Validate at the boundary so the static_casts below are provably safe.
+    // constexpr evaluates this at compile time, reducing runtime overhead.
     constexpr std::size_t kMaxField = std::numeric_limits<uint32_t>::max();
     if (key.size() > kMaxField) {
         throw std::length_error{"WAL key exceeds uint32_t"};
