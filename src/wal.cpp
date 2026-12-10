@@ -14,16 +14,17 @@
 //               |<-------------------- CRC covers bytes 4..end ---------------------->|
 
 // clang-format on
+#include "lsm/wal.h"
+
 #include <fcntl.h>
 #include <unistd.h>
+
 #include <cerrno>
 #include <cstddef>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
 #include <system_error>
-
-#include "lsm/wal.h"
 
 namespace {
 
@@ -123,7 +124,8 @@ void WriteAll(int fd, const char* data, std::size_t n) {
 
 }  // namespace
 
-Wal::Wal(const std::filesystem::path& path) : fd_(open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT, 0600)){
+Wal::Wal(const std::filesystem::path& path)
+    : fd_(open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT, 0600)) {
     if (fd_ == -1) {
         throw std::system_error{errno, std::generic_category(), strerror(errno)};
     }
@@ -162,7 +164,8 @@ void Wal::Append(RecordType type, uint64_t seq, const std::string& key, const st
     // it into the placeholder now that the whole record is in memory.
     const uint32_t crc = Crc32(buf.data() + sizeof(uint32_t), buf.size() - sizeof(uint32_t));
     for (int i = 0; i < 4; ++i) {
-        buf[i] = static_cast<char>((crc >> (8 * i)) & 0xFF);  // little-endian, same convention as PutU32
+        buf[i] =
+            static_cast<char>((crc >> (8 * i)) & 0xFF);  // little-endian, same convention as PutU32
     }
 
     // WAL append must COMPLETE before the memtable is mutated — that is what
@@ -222,11 +225,11 @@ std::vector<WalRecord> Wal::Replay(const std::filesystem::path& path) {
             break;  // not enough bytes left for even a header — torn tail
         }
 
-        const uint32_t stored_crc  = GetU32(bytes, pos);
-        const uint64_t seq         = GetU64(bytes, pos + 4);
-        const uint32_t key_size    = GetU32(bytes, pos + 12);
-        const uint32_t value_size  = GetU32(bytes, pos + 16);
-        const uint8_t type_byte    = static_cast<uint8_t>(bytes[pos + 20]);
+        const uint32_t stored_crc = GetU32(bytes, pos);
+        const uint64_t seq = GetU64(bytes, pos + 4);
+        const uint32_t key_size = GetU32(bytes, pos + 12);
+        const uint32_t value_size = GetU32(bytes, pos + 16);
+        const uint8_t type_byte = static_cast<uint8_t>(bytes[pos + 20]);
 
         // Widen to uint64_t before adding: key_size and value_size are each
         // untrusted bytes off disk, and two uint32_t near their max could
@@ -237,8 +240,7 @@ std::vector<WalRecord> Wal::Replay(const std::filesystem::path& path) {
         }
 
         const std::size_t record_size = kHeaderSize + key_size + value_size;
-        const uint32_t actual_crc =
-            Crc32(bytes.data() + pos + 4, record_size - sizeof(uint32_t));
+        const uint32_t actual_crc = Crc32(bytes.data() + pos + 4, record_size - sizeof(uint32_t));
         if (actual_crc != stored_crc) {
             break;  // checksum mismatch: a torn write left inconsistent bytes
         }

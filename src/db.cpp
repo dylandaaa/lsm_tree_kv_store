@@ -1,6 +1,8 @@
 #include "lsm/db.h"
-#include "lsm/format.h"
+
 #include <cstdint>
+
+#include "lsm/format.h"
 
 // wal_(wal_path) opens (or creates) the log file immediately — this can
 // throw (bad path, permissions), which is fine: a DB that can't durably

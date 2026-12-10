@@ -1,13 +1,13 @@
-#include <gtest/gtest.h>
+#include "lsm/wal.h"
 
 #include <fcntl.h>
+#include <gtest/gtest.h>
 #include <unistd.h>
 
 #include <filesystem>
 #include <string>
 
 #include "lsm/format.h"
-#include "lsm/wal.h"
 
 // A GTest "fixture": a class that bundles setup/teardown shared by several
 // TEST_F cases. GTest constructs a fresh instance (running SetUp) before
@@ -18,8 +18,7 @@ class WalTest : public ::testing::Test {
     void SetUp() override {
         // One temp directory per test process run, named after the test
         // itself so parallel test binaries never collide on the same path.
-        dir_ = std::filesystem::temp_directory_path() /
-               ("wal_test_" + std::to_string(::getpid()));
+        dir_ = std::filesystem::temp_directory_path() / ("wal_test_" + std::to_string(::getpid()));
         std::filesystem::create_directories(dir_);
         path_ = dir_ / "test.wal";
     }
@@ -52,9 +51,7 @@ class WalTest : public ::testing::Test {
 };
 
 TEST_F(WalTest, ConstructAndDestructLeavesEmptyFileOnDisk) {
-    {
-        Wal wal(path_);
-    }  // destructor runs here: syncs + closes
+    { Wal wal(path_); }  // destructor runs here: syncs + closes
 
     ASSERT_TRUE(std::filesystem::exists(path_));
     EXPECT_EQ(std::filesystem::file_size(path_), 0u);
@@ -69,8 +66,8 @@ TEST_F(WalTest, AppendMultipleRecordsWritesExpectedByteCount) {
     }
 
     // header(21) + key + value, summed across all three records.
-    const std::size_t expected = (kHeaderSize + 2 + 2) + (kHeaderSize + 2 + 8) +
-                                  (kHeaderSize + 2 + 0);
+    const std::size_t expected =
+        (kHeaderSize + 2 + 2) + (kHeaderSize + 2 + 8) + (kHeaderSize + 2 + 0);
     EXPECT_EQ(std::filesystem::file_size(path_), expected);
 }
 

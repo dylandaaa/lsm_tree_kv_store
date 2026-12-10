@@ -1,7 +1,7 @@
 #pragma once
 
-#include <filesystem>
 #include <cstdint>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -20,14 +20,15 @@ struct WalRecord {
 
 class Wal {
   public:
-    explicit Wal(const std::filesystem::path& path);   // Opens; Throws on failure
-    ~Wal();                                            // Syncs + closes, swallows errors
+    explicit Wal(const std::filesystem::path& path);  // Opens; Throws on failure
+    ~Wal();                                           // Syncs + closes, swallows errors
 
-    Wal(const Wal&)            = delete;               // One fd, one owner
+    Wal(const Wal&) = delete;  // One fd, one owner
     Wal& operator=(const Wal&) = delete;
 
-    void Append(RecordType type, uint64_t seq, const std::string& key, const std::string& value);          // Serialize + write + fsync
-    void Sync();                                                                                           // Explicit flush, may throw
+    void Append(RecordType type, uint64_t seq, const std::string& key,
+                const std::string& value);  // Serialize + write + fsync
+    void Sync();                            // Explicit flush, may throw
 
     // Reads every complete, checksum-valid record from `path`, in the order
     // they were written. If the file doesn't exist yet, that's just "no

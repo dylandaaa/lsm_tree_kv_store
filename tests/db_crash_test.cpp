@@ -1,5 +1,4 @@
 #include <gtest/gtest.h>
-
 #include <signal.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -30,9 +29,7 @@ class DBCrashTest : public ::testing::Test {
         wal_path_ = dir_ / "test.wal";
     }
 
-    void TearDown() override {
-        std::filesystem::remove_all(dir_);
-    }
+    void TearDown() override { std::filesystem::remove_all(dir_); }
 
     std::filesystem::path dir_;
     std::filesystem::path wal_path_;
@@ -103,6 +100,5 @@ TEST_F(DBCrashTest, KillMinusNineMidRunRecoversExactlyAcknowledgedPrefix) {
     // Not a correctness assertion — just visible proof the test actually
     // exercised something, for the same reason CLAUDE.md asks for "here's
     // the proof" rather than a silent green checkmark.
-    std::cerr << "[crash test] recovered " << keys.size()
-              << " keys after a real SIGKILL mid-run\n";
+    std::cerr << "[crash test] recovered " << keys.size() << " keys after a real SIGKILL mid-run\n";
 }

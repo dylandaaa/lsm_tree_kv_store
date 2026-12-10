@@ -1,11 +1,10 @@
-#include <gtest/gtest.h>
+#include "lsm/db.h"
 
+#include <gtest/gtest.h>
 #include <unistd.h>
 
 #include <filesystem>
 #include <string>
-
-#include "lsm/db.h"
 
 // DB now owns a Wal, which needs a real file path to open — so every test
 // needs a scratch directory. Same fixture shape as WalTest in wal_test.cpp:
@@ -21,9 +20,7 @@ class DBTest : public ::testing::Test {
         wal_path_ = dir_ / "test.wal";
     }
 
-    void TearDown() override {
-        std::filesystem::remove_all(dir_);
-    }
+    void TearDown() override { std::filesystem::remove_all(dir_); }
 
     std::filesystem::path dir_;
     std::filesystem::path wal_path_;
@@ -76,13 +73,11 @@ TEST_F(DBTest, KeysIterateInSortedOrder) {
     // This test tests if the iterator returns a sorted vector
     DB test_db(wal_path_);
     std::vector<DB::KeyInfo> key_vector;
-    std::vector<DB::KeyInfo> sorted_key_vector = {
-        {"test_key_1", false},
-        {"test_key_2", true},
-        {"test_key_3", false},
-        {"test_key_4", false},
-        {"test_key_5", false}
-    };
+    std::vector<DB::KeyInfo> sorted_key_vector = {{"test_key_1", false},
+                                                  {"test_key_2", true},
+                                                  {"test_key_3", false},
+                                                  {"test_key_4", false},
+                                                  {"test_key_5", false}};
 
     test_db.Put("test_key_5", "test_value_5");
     test_db.Put("test_key_3", "test_value_3");
@@ -103,14 +98,8 @@ TEST_F(DBTest, KeysIterateAccordingToUnsignedCharOrder) {
     // tests for prefix + length tiebreak
     DB test_db(wal_path_);
     std::vector<DB::KeyInfo> key_vector;
-    std::vector<DB::KeyInfo> sorted_key_vector = {
-        {"10", false},
-        {"100", false},
-        {"9", false},
-        {"user", false},
-        {"user:1", false},
-        {"é", false}
-    };
+    std::vector<DB::KeyInfo> sorted_key_vector = {{"10", false},   {"100", false},    {"9", false},
+                                                  {"user", false}, {"user:1", false}, {"é", false}};
 
     // "é" is UTF-8 C3 A9 — a 2-byte key whose first byte is >= 0x80.
     ASSERT_EQ(std::string("é").size(), 2u);
