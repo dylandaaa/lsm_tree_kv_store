@@ -22,6 +22,13 @@ FetchContent_Declare(
 set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(googletest)
 
+# Opt-in strictness. OFF locally so a work-in-progress build still compiles and
+# you can run the tests; ON in CI so a warning can never reach main. Scoped to
+# our own targets with target_compile_options rather than add_compile_options,
+# because GoogleTest is built from source by FetchContent and its warnings are
+# not ours to fix.
+option(LSM_WERROR "Treat warnings as errors (CI uses this)" OFF)
+
 enable_testing()
 
 add_library(lsm STATIC src/db.cpp src/wal.cpp src/coding.cpp src/io.cpp)
@@ -40,6 +47,12 @@ target_link_libraries(lsm_tests PRIVATE lsm GTest::gtest_main)
 # via a generator expression ($<TARGET_FILE:...>) rather than hardcoding a
 # path — this resolves correctly regardless of build directory or config.
 target_compile_definitions(lsm_tests PRIVATE "CRASH_WRITER_PATH=\"$<TARGET_FILE:crash_writer>\"")
+
+if(LSM_WERROR)
+  foreach(target lsm lsm_cli crash_writer lsm_tests)
+    target_compile_options(${target} PRIVATE -Werror)
+  endforeach()
+endif()
 
 include(GoogleTest)
 gtest_discover_tests(lsm_tests)
