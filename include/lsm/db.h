@@ -19,7 +19,7 @@ class DB {
     // when entries range from 20 bytes to 20 KB. 4 MiB is LevelDB's
     // write_buffer_size default. A threshold you cannot make tiny is a
     // threshold you cannot test, hence the constructor parameter.
-    static constexpr std::size_t kDefaultFlushThresholdBytes = 4 * 1024 * 1024;
+    static constexpr std::size_t kDefaultFlushThresholdBytes = std::size_t{4} * 1024 * 1024;
 
     // A DB is a DIRECTORY, not a file. It holds one WAL and, from M3, N .sst
     // files — so `dir` is the whole database, and DB creates it if absent
