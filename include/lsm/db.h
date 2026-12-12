@@ -64,9 +64,12 @@ class DB {
     // DECLARATION ORDER IS LOAD-BEARING. Members are initialized in the order
     // declared here, not the order written in the initializer list, and wal_
     // can only be constructed once the directory exists.
-    std::filesystem::path dir_;          // the database; owns the WAL and every .sst
-    Wal wal_;                            // durability log — every Put/Del hits this before db_
-    uint64_t next_seq_;                  // DB owns sequence numbers (see CLAUDE.md)
-    std::size_t flush_threshold_bytes_;  // unused until M3 step 7 wires up flush()
+    std::filesystem::path dir_;  // the database; owns the WAL and every .sst
+    Wal wal_;                    // durability log — every Put/Del hits this before db_
+    uint64_t next_seq_;          // DB owns sequence numbers (see CLAUDE.md)
+    // [[maybe_unused]] because nothing reads this until step 7 wires up flush().
+    // Clang's -Wunused-private-field would otherwise fail the -Werror CI build;
+    // GCC has no equivalent warning, which is exactly why both are in the matrix.
+    [[maybe_unused]] std::size_t flush_threshold_bytes_;
     std::map<std::string, Record> db_;
 };
