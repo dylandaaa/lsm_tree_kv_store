@@ -1,0 +1,23 @@
+# Deliberately narrow to start. A first run with the full Google or
+# cppcoreguidelines set produces hundreds of findings, which get ignored, which
+# makes the tool worthless. Add a category once the current set is clean.
+#
+# Not enabled yet, in rough order of when they are worth adding:
+#   modernize-*      — useful, but will rewrite a lot at once
+#   google-*         — includes identifier-naming, which would re-litigate
+#                      RecordType::VALUE vs kValue
+#   cppcoreguidelines-* — very noisy on deliberate low-level code
+Checks: >
+  bugprone-*,
+  performance-*,
+  readability-*,
+  -bugprone-easily-swappable-parameters,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -readability-function-cognitive-complexity
+
+# Only diagnose our own headers. Without this, every warning inside GoogleTest
+# or libstdc++ is reported as if it were ours.
+HeaderFilterRegex: 'include/lsm/.*'
+
+FormatStyle: file
