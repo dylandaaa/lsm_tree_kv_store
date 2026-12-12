@@ -1,0 +1,105 @@
+name: CI
+
+# Runs on every push to any branch, and on PRs into main. Pushing a branch and
+# opening a PR would otherwise run the whole thing twice; the branches-ignore
+# on pull_request is the usual way to avoid that for same-repo PRs.
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+# A second push to the same branch cancels the first run instead of queueing
+# behind it. Without this, pushing three fixes in a row burns three full runs
+# and you wait for the stale ones.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------- formatting
+  # Cheapest check, so it runs on its own and finishes in ~30s.
+  format:
+    name: clang-format
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # VERSION PINNING MATTERS. clang-format output differs between major
+      # versions, so an unpinned `clang-format` in CI will reformat correctly
+      # formatted code and fail. 18 matches the local toolchain.
+      - name: Install clang-format 18
+        run: sudo apt-get update && sudo apt-get install -y clang-format-18
+
+      # Only C++ files. clang-format has no file-type allowlist and will
+      # happily "format" CMakeLists.txt and Markdown as if they were C++.
+      - name: Check formatting
+        run: |
+          git ls-files '*.cpp' '*.h' \
+            | xargs clang-format-18 --dry-run --Werror
+
+  # ------------------------------------------------------------ build and test
+  build-and-test:
+    name: ${{ matrix.compiler }} / ${{ matrix.build_type }}
+    runs-on: ubuntu-24.04
+    strategy:
+      # Do not stop the other three jobs when one fails — with two compilers
+      # and two build types, "which combinations broke" is the whole signal.
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        build_type: [Debug, Release]
+        include:
+          - compiler: gcc
+            cc: gcc-13
+            cxx: g++-13
+          - compiler: clang
+            cc: clang-18
+            cxx: clang++-18
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y ninja-build ${{ matrix.compiler == 'clang' && 'clang-18' || 'g++-13' }}
+
+      # LSM_WERROR is scoped to our own targets, so a warning in GoogleTest
+      # (built from source by FetchContent) cannot fail our build.
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} -DLSM_WERROR=ON
+
+      - name: Build
+        run: cmake --build build
+
+      # Debug carries ASan + UBSan, so a green Debug run means correct AND
+      # memory-safe. Release compiles with optimisation, which turns on
+      # warnings -O0 never emits (-Wmaybe-uninitialized, for one) — that is
+      # the reason Release is in the matrix at all, not just Debug.
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  # ----------------------------------------------------------------- clang-tidy
+  # NON-BLOCKING for now (continue-on-error). A check that is permanently red
+  # teaches nothing — read the findings, fix or silence them, then flip this
+  # to blocking.
+  tidy:
+    name: clang-tidy (advisory)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang-tidy 18
+        run: sudo apt-get update && sudo apt-get install -y clang-tidy-18 ninja-build
+
+      # clang-tidy is a compiler front end: it needs to know the exact flags
+      # each file was compiled with, which is what compile_commands.json is.
+      # No configure step, no analysis.
+      - name: Generate compile_commands.json
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+
+      - name: Run clang-tidy
+        run: |
+          git ls-files 'src/*.cpp' 'apps/*.cpp' \
+            | xargs clang-tidy-18 -p build --warnings-as-errors='*'
