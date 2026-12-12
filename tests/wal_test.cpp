@@ -115,7 +115,7 @@ TEST_F(WalTest, Crc32MatchesZlibReferenceValue) {
     // bytes 4..end this record produces (seq=1, key_size=1, value_size=1,
     // type=VALUE, "k", "v"). A match here proves Wal's CRC32 is the same
     // standard CRC-32/ISO-HDLC variant zlib/gzip/PNG use, not a lookalike.
-    EXPECT_EQ(crc, 0x557cfb26u);
+    EXPECT_EQ(crc, 0x557CFB26U);
 }
 
 TEST_F(WalTest, ReopeningExistingWalNeverTruncates) {

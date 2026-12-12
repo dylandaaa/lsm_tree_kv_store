@@ -13,11 +13,11 @@ const uint32_t* Crc32Table() {
     static uint32_t table[256];
     static bool initialized = false;
     if (!initialized) {
-        constexpr uint32_t kPoly = 0xEDB88320u;  // reversed CRC-32/ISO-HDLC polynomial
+        constexpr uint32_t kPoly = 0xEDB88320U;  // reversed CRC-32/ISO-HDLC polynomial
         for (uint32_t i = 0; i < 256; ++i) {
             uint32_t c = i;
             for (int bit = 0; bit < 8; ++bit) {
-                c = (c & 1) ? (kPoly ^ (c >> 1)) : (c >> 1);
+                c = ((c & 1) != 0U) ? (kPoly ^ (c >> 1)) : (c >> 1);
             }
             table[i] = c;
         }
@@ -60,10 +60,10 @@ uint64_t GetU64(const std::string& buf, std::size_t offset) {
 
 uint32_t Crc32(const char* data, std::size_t n) {
     const uint32_t* table = Crc32Table();
-    uint32_t crc = 0xFFFFFFFFu;  // initial value, per the standard
+    uint32_t crc = 0xFFFFFFFFU;  // initial value, per the standard
     for (std::size_t i = 0; i < n; ++i) {
         const unsigned char byte = static_cast<unsigned char>(data[i]);
         crc = table[(crc ^ byte) & 0xFF] ^ (crc >> 8);
     }
-    return crc ^ 0xFFFFFFFFu;  // final XOR, per the standard
+    return crc ^ 0xFFFFFFFFU;  // final XOR, per the standard
 }
