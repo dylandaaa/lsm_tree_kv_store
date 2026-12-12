@@ -14,10 +14,26 @@ Checks: >
   -bugprone-easily-swappable-parameters,
   -readability-identifier-length,
   -readability-magic-numbers,
-  -readability-function-cognitive-complexity
+  -readability-function-cognitive-complexity,
+  -readability-make-member-function-const
 
 # Only diagnose our own headers. Without this, every warning inside GoogleTest
 # or libstdc++ is reported as if it were ours.
 HeaderFilterRegex: 'include/lsm/.*'
+
+# Why readability-make-member-function-const is off, specifically:
+#
+# Wal::Sync() and Wal::Append() modify no member bytes — they only read fd_ —
+# so the check reports both as const-able. What they actually do is flush and
+# write the write-ahead log. Marking them const would let a `const Wal&` mutate
+# durable state.
+#
+# That is the gap between PHYSICAL constness (does not modify members) and
+# LOGICAL constness (does not change observable state). For a class whose entire
+# job is wrapping a mutable OS resource behind an int, physical constness is
+# meaningless. Note also that the check only flagged Sync() because Append()
+# calls it; make Sync const and the next run reports Append too.
+#
+# Disabled on principle, not for convenience.
 
 FormatStyle: file
