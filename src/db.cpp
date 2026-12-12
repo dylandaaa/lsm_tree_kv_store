@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <utility>
 
 #include "lsm/format.h"
 
@@ -80,8 +81,8 @@ void DB::Put(const std::string& k, std::string v_str) {
     const uint64_t seq = next_seq_++;
     wal_.Append(RecordType::VALUE, seq, k, v_str);
 
-    Record r{seq, RecordType::VALUE, v_str};
-    db_[k] = r;
+    Record r{seq, RecordType::VALUE, std::move(v_str)};
+    db_[k] = std::move(r);
 }
 
 void DB::Del(const std::string& k) {
@@ -91,7 +92,7 @@ void DB::Del(const std::string& k) {
     wal_.Append(RecordType::TOMB, seq, k, "");
 
     Record r{seq, RecordType::TOMB, ""};
-    db_[k] = r;
+    db_[k] = std::move(r);
 }
 
 std::vector<DB::KeyInfo> DB::Scan() const {
